@@ -289,4 +289,54 @@ h1, h2, h3, .topbar .ttl, .pgtitle, .titlein, .mchd h2 { font-weight: 900; }
 h1, h2, h3, .topbar .ttl, .pgtitle, .titlein, .mchd h2, .b-h1 .bt, .b-h2 .bt, .b-h3 .bt { word-spacing: 0.12em; }
 /* v6.3 Autopilot rows: name and details on top, buttons underneath on phones */
 @media (max-width: 699px) { .li.apli { flex-wrap: wrap; } .li.apli > .grow { flex: 1 1 100%; } .li.apli > .row, .li.apli > .btn { margin-left: auto; } }
+
+/* =====================================================================
+   v7 premium pass (Dec 2026 audit). Loud for the numbers that matter,
+   calm for everything else. Orange marks the one thing to do next.
+   ===================================================================== */
+:root { --faint: #8F8B84; --shadow: none; --line: #222226; }
+body { line-height: 1.55; }
+/* Type: page titles narrow and heavy; card titles calm, normal width. */
+h1 { font-family: var(--display); font-stretch: 75%; font-weight: 800; font-size: clamp(26px, 6vw, 32px); letter-spacing: 0; word-spacing: 0.1em; }
+h2, h3 { font-family: var(--body); font-stretch: 100%; font-weight: 600; letter-spacing: -0.1px; word-spacing: normal; line-height: 1.25; }
+h2 { font-size: 19px; } h3 { font-size: 16px; }
+.mchd h2 { font-family: var(--display); font-stretch: 75%; font-weight: 800; font-size: 24px; word-spacing: 0.1em; }
+.topbar .ttl { font-family: var(--body); font-stretch: 100%; font-weight: 600; font-size: 16px; word-spacing: normal; }
+.topbar .ctx { color: var(--faint); letter-spacing: 1.2px; font-weight: 600; }
+/* One title per screen: when the page has its own big title, the top bar just carries the logo and avatar. */
+.main:has(.content .head h1) .topbar .ctx, .main:has(.content .head h1) .topbar .ttl { visibility: hidden; }
+.topbar { border-bottom-color: transparent; }
+/* Labels above titles: small and grey, no orange rule. */
+.eyebrow { color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: 1.2px; }
+.eyebrow.ruled::before { display: none; }
+/* Cards: plain charcoal, no brown glow, no heavy shadow. */
+.card, .tile { box-shadow: none; }
+.card.hero { background: var(--card); border-color: var(--line); }
+.card.hot { background: var(--card); border-color: var(--line-2); }
+.card.stripe { border-left-width: 3px; }
+.callout { background: var(--card); border: 1px solid var(--line-2); border-left: 3px solid var(--orange); }
+.callout .btn:not(.ghost) { background: var(--card-2); color: var(--text); border: 1px solid var(--line-2); }
+/* Buttons: flat orange, no gradient. */
+.btn { background: var(--orange); box-shadow: none; }
+.btn.ghost { background: var(--card-2); }
+.btn.ghost:hover { border-color: var(--faint); }
+.fab { background: var(--orange); box-shadow: none; }
+/* Selected tabs and segments: off-white, so orange stays for actions. */
+.tab.on, input.sc:checked + .tab { background: var(--text); color: var(--bg); border-color: var(--text); }
+.seg button.on { background: var(--text); color: var(--bg); }
+.segopt input:checked + span { background: var(--text); color: var(--bg); }
+.check.on { background: var(--card-2); border-color: var(--line-2); }
+.rail .navbtn.on { background: var(--card-2); }
+/* Small things that were orange for no reason. */
+.avatar { background: var(--card-2); color: var(--text); border: 1px solid var(--line-2); }
+.avatar.coach { background: var(--orange); color: var(--on-orange); border: 0; }
+.iconbtn.or { background: var(--card-2); }
+.bar > i { background: var(--orange); }
+.tile .big { color: var(--text); }
+.pill.or { background: var(--card-2); }
+/* Small buttons are secondary (one per list item); only .pri small buttons stay orange. */
+.btn.sm:not(.pri):not(.danger) { background: var(--card-2); color: var(--text); border: 1px solid var(--line-2); }
+.btn.sm:not(.pri):not(.danger) svg { color: var(--orange); }
+/* Suggested weight line in a session. */
+.sugline { color: var(--muted); margin-top: -4px; }
 </style>

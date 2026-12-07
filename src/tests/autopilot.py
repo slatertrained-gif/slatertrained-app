@@ -116,6 +116,20 @@ async def main():
         r3 = json.loads(await E("const c=me(),mp=planOf(c);return JSON.stringify({k:planDayTot(mp.days.site).kcal,t:c.targets.site.kcal,dis:['site','rest'].flatMap(k=>MEALS.flatMap(m=>mp.days[k][m].map(i=>i.name))).includes('Potatoes')})"))
         check(abs(r3['k'] - r3['t']) <= 60 and not r3['dis'], f"meal plan follows the new calories and keeps the dislikes ({r3['k']} vs {r3['t']})")
 
+        # 4b. Smarter review: 14 days of full food logs at 2,400 kcal and a flat weight = real burn ~2,400.
+        #     On a cut the aim is burn - 400 = ~2,000, so calories step down by the 200 cap.
+        r4 = json.loads(await E("""const c=me();c.auto.lastReview=addDays(today(),-7);S.daily=S.daily.filter(x=>x.clientId!==c.id);S.food=S.food.filter(f=>f.clientId!==c.id);
+          for(let i=0;i<14;i++){S.daily.push({clientId:c.id,date:addDays(today(),-i),weight:90+(i%2?0.2:-0.2),steps:null,water:0,sleep:null,habits:[],siteDay:true});S.food.push({id:uid(),clientId:c.id,date:addDays(today(),-i),meal:'Lunch',name:'Day',serving:'',qty:1,kcal:2400,p:180,c:250,f:70});}
+          const k0=c.targets.site.kcal,d=apReview(c);const m=S.messages.filter(x=>x.clientId===c.id).pop().text;return JSON.stringify({k0,k1:c.targets.site.kcal,d,burn:c.auto.burn,m,method:c.auto.reviews.at(-1).method})"""))
+        check(r4['method'] == 'burn' and 2350 <= r4['burn'] <= 2450, f"smarter review works out real burn ({r4['burn']} kcal)")
+        check(abs(r4['k1'] - (r4['k0'] - 200)) <= 5, f"calories move toward burn - 400, capped at 200 a week ({r4['k0']} -> {r4['k1']})")
+        check('real burn' in r4['m'], 'review message: ' + r4['m'][:110] + '...')
+        # 4c. Suggested weight: last time hit the top of the range on every set -> go up
+        sg = json.loads(await E("""const e={exId:S.exercises.find(x=>x.name==='Barbell Bench Press').id,sets:3,reps:'6-8'};return JSON.stringify([suggestFor(e,[{kg:70,reps:8},{kg:70,reps:8},{kg:70,reps:8}]),suggestFor(e,[{kg:70,reps:8},{kg:70,reps:7},{kg:70,reps:6}]),suggestFor({...e,exId:S.exercises.find(x=>x.name==='Dumbbell Curl').id,reps:'10-12'},[{kg:12,reps:12},{kg:12,reps:12},{kg:12,reps:12}])])"""))
+        check(sg[0]['kind'] == 'up' and sg[0]['kg'] == 72.5, 'bench: hit 8,8,8 on 6-8 -> go up to 72.5kg')
+        check(sg[1]['kind'] == 'same' and sg[1]['kg'] == 70, 'bench: 8,7,6 -> same weight, beat the reps')
+        check(sg[2]['kind'] == 'up' and sg[2]['kg'] == 14, 'dumbbells go up 2kg (12 -> 14)')
+
         # 5. Second client: no kit, vegetarian and no dairy, 2 days, injury -> training on hold
         await E("ses.role='coach'"); await E(INVITE % 'Sam Veg')
         await E("ses.role='client';ses.clientId=S.clients[S.clients.length-1].id;go('today')"); await pg.wait_for_timeout(150)
