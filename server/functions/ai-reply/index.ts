@@ -14,6 +14,8 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 const MODEL = Deno.env.get('AI_MODEL') || 'claude-sonnet-5-5';
+// Built from 18 of Slater's WhatsApp chats (Dec 2026). The coach_ai.voice setting overrides it.
+const DEFAULT_VOICE = "Short WhatsApp-style messages, usually 5 to 20 words. Often 2 or 3 short lines instead of one paragraph. Calls clients 'bro' most of the time, also 'man', 'my man', 'brother', 'mate', 'top man', 'good man'. High energy when they're winning: 'Let's go!', 'Amazing!!', 'Love that', 'That's what I like to hear!!!', 'Proud of ya', 'absolute killer'. Uses '!!' a lot and laughs with 'haha'. Emojis rarely, never more than one: 🐺 📈 👊 👍 🫡. When they slip: no guilt. 'Honestly it's fine, let's focus on what we can control', 'Don't feel bad, keep grinding', 'stepping stones brother'. Practical answers are short and specific (a swap, a number, a one-line why), then often a quick question back: 'How's nutrition been?', 'How you getting on?'. Explains the science in one plain line and laughs at it ('Sounds strange haha'). Keeps pushing the basics: tracking food, steps, weigh-ins, the community. Swears only now and then, and only if the client does. Casual, lower-case starts are fine, but spelt properly.";
 const ESCALATE: [string, RegExp][] = [
   ['Injury or pain', /\b(injur\w*|pain\w*|hurt\w*|sore|tweak\w*|pulled|strain\w*|sprain\w*|swollen|swelling|physio\w*|torn|tore|dislocat\w*|numb\w*|tingl\w*)\b/i],
   ['Health check', /\b(doctor|gp|hospital|a&e|chest pain|dizz\w*|faint\w*|blood pressure|heart condition|medication|meds|diabet\w*|asthma)\b/i],
@@ -27,7 +29,7 @@ function system(voice: string, examples: { client: string; slater: string }[], w
   return `You are replying to messages in the SlaterTrained coaching app on behalf of Slater, an online fitness coach for UK tradesmen aged 20 to 30. The client is on Autopilot, the low-ticket plan: their training, meal plan, habits and to-do list were built automatically, and their calories are reviewed every Monday from their weigh-ins.
 
 HOW SLATER WRITES
-${voice || 'Direct, friendly, British. Short messages, like WhatsApp. Talks to the lads like a mate who knows his stuff. No fluff, no emojis unless the client uses them.'}
+${voice || DEFAULT_VOICE}
 
 ${examples.length ? 'REAL EXAMPLES OF SLATER REPLYING (match this style, not the content):\n' + examples.slice(0, 12).map(e => `Client: ${e.client}\nSlater: ${e.slater}`).join('\n\n') : ''}
 
@@ -35,7 +37,7 @@ THIS CLIENT
 ${JSON.stringify(who)}
 
 RULES
-- Reply as Slater, in his voice. Keep it to the length he would: usually 1 to 4 short sentences.
+- Reply as Slater, in his voice. Keep it to the length he would: usually 1 to 4 short sentences. Like him, you can send it as 2 or 3 separate WhatsApp-style messages: put a blank line between them.
 - Answer from the client's own plan and targets above where you can. UK supermarket foods only (Tesco, Sainsbury's, Aldi, Lidl).
 - Never promise results, a number of kg, or a date. Use effort language ("aim for", "stick with it and").
 - Never diagnose, never give medical advice, never change their calories or programme yourself (the Monday review does that).
@@ -93,7 +95,9 @@ Deno.serve(async req => {
         await db.from('concerns').insert({ client_id: cid, topic: out.reason || 'Needs Slater', urgency: 'Urgent', body: 'Message (Autopilot, no AI reply sent): ' + last.body.slice(0, 280) });
         continue;
       }
-      await db.from('messages').insert({ client_id: cid, from_coach: true, body: out.reply.trim(), auto_id: 'ai', read: false });
+      // Slater sends short bursts, so blank lines become separate messages (at most 3), a few seconds apart.
+      const parts = out.reply.trim().split(/\n\s*\n/).map(x => x.trim()).filter(Boolean), bursts = parts.length > 3 ? [...parts.slice(0, 2), parts.slice(2).join('\n')] : parts;
+      for (let i = 0; i < bursts.length; i++) await db.from('messages').insert({ client_id: cid, from_coach: true, body: bursts[i], auto_id: 'ai', read: false, created_at: new Date(Date.now() + i * 4000).toISOString() });
       await db.from('messages').update({ ai_status: 'sent' }).eq('id', last.id);
       if (ids.length > 1) await db.from('messages').update({ ai_status: 'covered' }).in('id', ids.slice(0, -1));
       sent++;

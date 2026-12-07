@@ -19,6 +19,8 @@ const AP_STEPS = {
   15: { key: 'inj', title: 'Injuries', sub: 'Anything injured, or anything a doctor has told you to avoid?', opts: [['no', 'Nothing', 'Good to go'], ['yes', 'Yes', 'Slater checks your training plan before you start']] },
   16: { key: 'parq', title: 'Health check', sub: 'Has a doctor ever said you have a heart condition, do you get chest pain, dizziness or fainting when you\'re active, or is there any other medical reason you shouldn\'t exercise?', opts: [['no', 'No', 'None of that applies to me'], ['yes', 'Yes, one of those applies', 'Check with your GP before training. Your food and habits start today']] }
 };
+// Slater's voice, from 18 WhatsApp chats (1,637 of his messages), Dec 2026. Style only: no client details.
+const AP_VOICE = "Short WhatsApp-style messages, usually 5 to 20 words. Often 2 or 3 short lines instead of one paragraph. Calls clients 'bro' most of the time, also 'man', 'my man', 'brother', 'mate', 'top man', 'good man'. High energy when they're winning: 'Let's go!', 'Amazing!!', 'Love that', 'That's what I like to hear!!!', 'Proud of ya', 'absolute killer'. Uses '!!' a lot and laughs with 'haha'. Emojis rarely, never more than one: 🐺 📈 👊 👍 🫡. When they slip: no guilt. 'Honestly it's fine, let's focus on what we can control', 'Don't feel bad, keep grinding', 'stepping stones brother'. Practical answers are short and specific (a swap, a number, a one-line why), then often a quick question back: 'How's nutrition been?', 'How you getting on?'. Explains the science in one plain line and laughs at it ('Sounds strange haha'). Keeps pushing the basics: tracking food, steps, weigh-ins, the community. Swears only now and then, and only if the client does. Casual, lower-case starts are fine, but spelt properly.";
 const AP_LBL = { 10: 'Kit', 11: 'Time', 12: 'Level', 13: 'Shifts', 14: 'Food', 15: 'Injuries', 16: 'Health' };
 const AP_STEP_TARGET = { '1.0': 7000, '1.05': 8000, '1.1': 10000, '1.15': 12000, '1.2': 12000 };
 
@@ -299,7 +301,7 @@ function viewAutopilot() {
       <label class="check ${ai.disclose ? 'on' : ''}"><input type="checkbox" ${bind('settings', '', 'ai.disclose')} data-r ${ai.disclose ? 'checked' : ''} hidden><span class="box">${ai.disclose ? IC.tick : ''}</span><span class="grow"><b>Tell new clients replies can be AI-assisted</b><span class="tiny" style="display:block">One line in their welcome message. UK consumer guidance (CMA, March 2026) says to be upfront when customers might think they're talking to a person.</span></span></label></div>
       <div class="fields"><label class="f">Reply within (minutes)<input class="in num" type="number" min="1" max="60" ${bind('settings', '', 'ai.maxMin')} data-t="num" value="${+ai.maxMin || 10}"></label><label class="f">Quiet from<input class="in" type="time" ${bind('settings', '', 'ai.quietFrom')} value="${esc(ai.quietFrom)}"></label><label class="f">Quiet until<input class="in" type="time" ${bind('settings', '', 'ai.quietTo')} value="${esc(ai.quietTo)}"></label></div>
       <label class="f">How you talk (voice profile)<textarea class="in" rows="6" ${bind('settings', '', 'ai.voice')} placeholder="Built from your WhatsApp chats. Short, direct, British. Calls clients mate or by name…">${esc(ai.voice || '')}</textarea></label>
-      <p class="tiny">The voice profile is filled in from your WhatsApp exports. The replying itself runs on the server (Supabase and the Anthropic API), which gets switched on before launch.</p></section>`, { nav: 'autopilot' });
+      <p class="tiny">Built from 18 of your WhatsApp chats. Change anything that doesn't sound like you. The replying itself runs on the server (Supabase and the Anthropic API), which gets switched on before launch.</p></section>`, { nav: 'autopilot' });
 }
 Object.assign(ACTS, {
   apMulti: el => { const k = el.dataset.k, v = el.dataset.v; let s = String(MC.D[k] || '').split(',').filter(Boolean);
@@ -323,6 +325,7 @@ Object.assign(ACTS, {
 
 function migrate5i() {
   S.settings.ai = Object.assign({ on: true, maxMin: 10, quietFrom: '00:00', quietTo: '07:00', disclose: true, voice: '' }, S.settings.ai || {});
+  if (!S.settings.ai.voice) S.settings.ai.voice = AP_VOICE;
   S.clients.forEach(c => { if (!c.tier) c.tier = 'full'; });
   S.clients.forEach(c => { try { apReview(c); } catch (e) { console.error('review', e); } });
 }
