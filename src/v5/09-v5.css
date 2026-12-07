@@ -287,4 +287,6 @@ body { font-stretch: 100%; }
 h1, h2, h3, .topbar .ttl, .pgtitle, .titlein, .mchd h2 { font-weight: 900; }
 /* v6.2: condensed headings need a touch more room between words */
 h1, h2, h3, .topbar .ttl, .pgtitle, .titlein, .mchd h2, .b-h1 .bt, .b-h2 .bt, .b-h3 .bt { word-spacing: 0.12em; }
+/* v6.3 Autopilot rows: name and details on top, buttons underneath on phones */
+@media (max-width: 699px) { .li.apli { flex-wrap: wrap; } .li.apli > .grow { flex: 1 1 100%; } .li.apli > .row, .li.apli > .btn { margin-left: auto; } }
 </style>
