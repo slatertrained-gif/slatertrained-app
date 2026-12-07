@@ -73,7 +73,19 @@ async def main():
         check(any('first session' in t for t in r['tasks']) and any('Weigh in' in t for t in r['tasks']), 'to-dos set: ' + ' | '.join(r['tasks']))
         check(r['hold'] == '', 'no hold')
         print('   days:', r['days'])
-        await pg.click('button:has-text("Go to my Today screen")'); await pg.wait_for_timeout(150)
+        # Change my meal plan: drop potatoes and peanut butter, same numbers
+        await E("go('myplan')"); await pg.wait_for_timeout(120)
+        await pg.click('button[data-act=apFoods]'); await pg.wait_for_timeout(120)
+        for food in ['Potatoes', 'Peanut butter']:
+            if await pg.locator(f'form[data-form=apFoods] input[value="{food}"]').count():
+                await pg.click(f'form[data-form=apFoods] label:has(input[value="{food}"])')
+        await pg.screenshot(path='/tmp/ap_foods.png')
+        await pg.click('form[data-form=apFoods] button[type=submit]'); await pg.wait_for_timeout(150)
+        r2 = json.loads(await E("const c=me(),mp=planOf(c);return JSON.stringify({dis:c.auto.dislikes,foods:['site','rest'].flatMap(k=>MEALS.flatMap(m=>mp.days[k][m].map(i=>i.name))),st:planDayTot(mp.days.site),rs:planDayTot(mp.days.rest),t:c.targets.site})"))
+        check('Potatoes' in r2['dis'] and 'Potatoes' not in r2['foods'] and 'Peanut butter' not in r2['foods'], 'meal plan rebuilt without potatoes or peanut butter')
+        check(abs(r2['st']['kcal'] - r2['t']['kcal']) <= 60 and abs(r2['rs']['kcal'] - r2['t']['kcal']) <= 60 and r2['st']['p'] >= r2['t']['p'] - 15, f"rebuilt plan still on target ({r2['st']['kcal']}/{r2['rs']['kcal']} kcal, {r2['st']['p']}g)")
+        await E("go('done')") if False else None
+        await E("ses.p={};go('today')"); await pg.wait_for_timeout(100)
         check(await pg.locator('button:has-text("Build my plan")').count() == 0, 'Build card gone once built')
 
         # 3. Messages: injury goes to Slater, normal question is queued for AI
@@ -101,6 +113,8 @@ async def main():
         check(await E("return me().targets.site.kcal") == k1, 'review only runs once a week')
         last = await E("const c=me();return S.messages.filter(m=>m.clientId===c.id).pop().text")
         check('Weekly review' in last and 'down by 150' in last, 'review message: ' + last[:90] + '...')
+        r3 = json.loads(await E("const c=me(),mp=planOf(c);return JSON.stringify({k:planDayTot(mp.days.site).kcal,t:c.targets.site.kcal,dis:['site','rest'].flatMap(k=>MEALS.flatMap(m=>mp.days[k][m].map(i=>i.name))).includes('Potatoes')})"))
+        check(abs(r3['k'] - r3['t']) <= 60 and not r3['dis'], f"meal plan follows the new calories and keeps the dislikes ({r3['k']} vs {r3['t']})")
 
         # 5. Second client: no kit, vegetarian and no dairy, 2 days, injury -> training on hold
         await E("ses.role='coach'"); await E(INVITE % 'Sam Veg')

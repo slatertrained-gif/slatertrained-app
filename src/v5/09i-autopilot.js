@@ -85,6 +85,10 @@ const AP_MEALS = {
   Snacks: [['Protein shake', 'Apple'], ['Cottage cheese', 'Mixed berries'], ['0% Greek yoghurt', 'Mixed berries'], ['Beef jerky', 'Banana'], ['Rice cakes', 'Peanut butter'], ['Houmous', 'Rice cakes']]
 };
 const AP_TOPUPS = ['Protein shake', '0% Greek yoghurt', 'Cottage cheese', 'Tin of tuna', 'Cooked chicken pieces', 'Beef jerky', 'Large eggs', 'Baked beans'];
+// Like-for-like swaps, used when a meal has a food the client won't eat.
+const AP_SWAP = { 'Protein': ['Chicken breast', 'Cooked chicken pieces', '2% turkey mince', '5% beef mince', 'Tin of tuna', 'Large eggs', '0% Greek yoghurt', 'Cottage cheese', 'Protein shake', 'Baked beans'],
+  'Carbs': ['Microwave rice pouch', 'Potatoes', 'Sweet potato', 'Wholemeal pasta', 'Wholemeal wrap', 'Wholemeal bread', 'Oats', 'Bagel', 'Rice cakes', 'Granola'],
+  'Fruit & veg': ['Frozen veg', 'Broccoli', 'Bag of salad', 'Banana', 'Apple', 'Mixed berries'], 'Extras': ['Cashew nuts', 'Peanut butter', 'Houmous', 'Half an avocado', 'Light mayo', 'Sweet chilli sauce', 'Olive oil'] };
 const apFood = (n, qty = 1) => { const x = FOODS.find(f => f[0] === n); return { name: x[0], serving: x[1], qty, kcal: x[2], p: x[3], c: x[4], f: x[5], fib: null, sug: null, sat: null, salt: null }; };
 const apCat = n => (FOODS.find(f => f[0] === n) || [])[6];
 
@@ -107,8 +111,10 @@ function apFitDay(day, T, allowed) {
   return day;
 }
 function apMealPlan(c, D, T) {
-  const bad = new Set((D.avoid || '').split(',').flatMap(a => AP_AVOID[a] || [])), allowed = n => !bad.has(n);
-  const pick = (m, i) => { const ok = AP_MEALS[m].filter(meal => meal.every(allowed)); return (ok[i] || ok[0] || []).map(n => apFood(n)); };
+  const bad = new Set([...(D.avoid || '').split(',').flatMap(a => AP_AVOID[a] || []), ...((c.auto && c.auto.dislikes) || [])]), allowed = n => !bad.has(n);
+  // Meals with nothing to swap come first; otherwise swap the odd food like for like, or drop it.
+  const fix = meal => { const out = []; meal.forEach(n => { const x = allowed(n) ? n : (AP_SWAP[apCat(n)] || []).find(o => allowed(o) && !meal.includes(o) && !out.includes(o)); if (x && !out.includes(x)) out.push(x); }); return out; };
+  const pick = (m, i) => { const opts = AP_MEALS[m].map(meal => ({ meal: fix(meal), swaps: meal.filter(n => !allowed(n)).length })).filter(o => o.meal.length).sort((a, b) => a.swaps - b.swaps); return ((opts[i] || opts[0] || {}).meal || []).map(n => apFood(n)); };
   const day = i => apFitDay({ Breakfast: pick('Breakfast', i), Lunch: pick('Lunch', i), Dinner: pick('Dinner', i), Snacks: pick('Snacks', i) }, T, allowed);
   const site = day(0), rest = day(1), st = planDayTot(site);
   const notes = [`Built for ${T.kcal} kcal and ${T.p}g protein a day. Two menus: use either on any day, same calories. Everything from Tesco, Sainsbury's, Aldi or Lidl. Swap like for like in the food library and log what you actually eat.`,
@@ -166,9 +172,15 @@ function apBuild(c, D, r) {
   const text = again ? `Your plan's been rebuilt from your new answers. ${T.kcal} calories and ${T.p}g protein a day. ${train}`
     : `Right ${name}, you're all set up. Your targets are ${T.kcal} calories and ${T.p}g protein a day, the same every day. ${train}\n\nYour meal plan, habits and to-do list are all on your Today screen.\n\nYour number one job for the first two weeks: ${MC_PRIORITY(T.p)[D.struggle] || MC_PRIORITY(T.p).consistency}\n\nWeigh in Monday, Wednesday and Friday first thing. Every Monday your weigh-ins get reviewed and your calories adjusted if they need to be.${S.settings.ai && S.settings.ai.disclose ? ' Some replies in here are drafted by my AI assistant, trained on how I coach. Anything about an injury comes straight to me.' : ''}`;
   S.messages.push({ id: uid(), clientId: c.id, from: 'coach', text, ts: Date.now(), read: false, auto: true });
+  const dislikes = (c.auto && c.auto.dislikes) || [];
   const keep = ['kit', 'len', 'exp', 'shift', 'avoid', 'inj', 'injText', 'parq', 'goal', 'training', 'diet', 'sleep', 'struggle', 'job', 'activity', 'steps'];
-  c.auto = { built: ((c.auto && c.auto.built) || 0) + 1, date: (c.auto && c.auto.date) || today(), rebuilt: today(), in: Object.fromEntries(keep.map(k => [k, D[k] || ''])), hold, progId: prog.id, mealPlanId: mp.id, reviews: (c.auto && c.auto.reviews) || [], lastReview: (c.auto && c.auto.lastReview) || today() };
+  c.auto = { built: ((c.auto && c.auto.built) || 0) + 1, date: (c.auto && c.auto.date) || today(), rebuilt: today(), in: Object.fromEntries(keep.map(k => [k, D[k] || ''])), hold, dislikes, progId: prog.id, mealPlanId: mp.id, reviews: (c.auto && c.auto.reviews) || [], lastReview: (c.auto && c.auto.lastReview) || today() };
   save();
+}
+
+function apRebuildMeals(c) {
+  const T = { ...c.targets.site }; S.mealPlans = S.mealPlans.filter(p => !(p.auto && p.clientId === c.id));
+  const mp = apMealPlan(c, { ...(c.auto.in || {}) }, T); S.mealPlans.push(mp); c.mealPlanId = mp.id; c.auto.mealPlanId = mp.id; return mp;
 }
 
 /* ---------- weekly review: nudge calories from the weigh-ins ---------- */
@@ -193,9 +205,9 @@ function apReview(c, force) {
     const floor = Math.max(1500, Math.round(((c.calc && c.calc.res && c.calc.res.bmr) || 0) * 1.1)), kcal = Math.max(floor, T.kcal + delta), dk = kcal - T.kcal;
     if (!dk) { text = `Weekly review: your average this week was ${kg(a1)}, last week ${kg(a0)}. Your calories are already as low as I'll take them on this plan, so they stay at ${T.kcal}. Keep your steps up and stick with it.`; delta = 0; }
     else {
-      const carbs = Math.max(50, T.c + Math.round(dk / 4)), nt = { ...T, kcal, c: carbs }; c.targets.site = { ...nt }; c.targets.rest = { ...nt };
+      const carbs = Math.max(50, T.c + Math.round(dk / 4)), nt = { ...T, kcal, c: carbs }; c.targets.site = { ...nt }; c.targets.rest = { ...nt }; apRebuildMeals(c);
       const why = goal === 'cut' ? (dk < 0 ? 'The scale\'s not moving enough' : 'You\'re dropping a bit fast, and I want you holding on to muscle') : goal === 'bulk' ? (dk > 0 ? 'You\'re not gaining yet' : 'You\'re gaining faster than we want') : 'Your weight\'s drifting';
-      text = `Weekly review: your average this week was ${kg(a1)}, last week ${kg(a0)}. ${why}, so calories go ${dk < 0 ? 'down' : 'up'} by ${Math.abs(dk)} to ${kcal}. That's all from carbs (now ${carbs}g). Protein stays at ${T.p}g.`;
+      text = `Weekly review: your average this week was ${kg(a1)}, last week ${kg(a0)}. ${why}, so calories go ${dk < 0 ? 'down' : 'up'} by ${Math.abs(dk)} to ${kcal}. That's all from carbs (now ${carbs}g). Protein stays at ${T.p}g. Your meal plan's been updated to match.`;
       delta = dk;
     }
   }
@@ -271,6 +283,23 @@ function apDone(c, coach) {
     </div></section>
     <button class="btn block" data-go="${coach ? 'autopilot' : 'today'}">${coach ? 'Back to Autopilot' : 'Go to my Today screen →'}</button>`, { back: true, nav: coach ? 'clients' : 'today' });
 }
+
+/* ---------- client: change my meal plan (self-serve, no coach needed) ---------- */
+{ const _mp = viewMyPlan; viewMyPlan = function () { const h = _mp(), c = me(), p = c && planOf(c);
+  if (!c || c.tier !== 'autopilot' || !c.auto || !p || !p.auto) return h;
+  const btn = `<button class="btn ghost" data-act="apFoods">${IC.edit} Change my meal plan</button>`, at = h.indexOf('<button class="btn" data-go="grocery"');
+  return at < 0 ? h : h.slice(0, at) + btn + h.slice(at); }; }
+SHEETS.apFoods = () => { const c = me(), p = planOf(c), dis = c.auto.dislikes || [];
+  const names = [...new Set([...['site', 'rest'].flatMap(k => MEALS.flatMap(m => (p.days[k][m] || []).map(i => i.name))), ...dis])].sort();
+  openSheet(`${sheetHead('Your meal plan', 'Change my meal plan')}<form class="stack-sm" data-form="apFoods"><p class="small sub">Untick anything you don't want and we'll rebuild your plan on the same calories and protein. Tick it again to bring it back.</p>
+    <div class="row" style="gap:6px">${names.map((n, i) => `<label class="segopt dayopt"><input type="checkbox" name="f${i}" value="${esc(n)}" ${dis.includes(n) ? '' : 'checked'}><span>${esc(n)}</span></label>`).join('')}</div>
+    <button class="btn block" type="submit">${IC.bolt} Rebuild my plan</button></form>`); };
+ACTS.apFoods = () => SHEETS.apFoods();
+FORMS.apFoods = (f) => { const c = me(), p = planOf(c), boxes = [...f.querySelectorAll('input[type=checkbox]')];
+  const off = boxes.filter(b => !b.checked).map(b => b.value), on = boxes.filter(b => b.checked).map(b => b.value);
+  c.auto.dislikes = [...new Set([...(c.auto.dislikes || []).filter(n => !on.includes(n)), ...off])];
+  const mp = apRebuildMeals(c); save(); closeSheet(); stay({});
+  const t = planDayTot(mp.days.site); toast(`New plan: ${t.kcal} kcal, ${t.p}g protein`); };
 
 /* ---------- client: Today screen card ---------- */
 { const _vt = VIEWS.client.today; VIEWS.client.today = function () {
